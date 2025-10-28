@@ -1,0 +1,847 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width,initial-scale=1" />
+<title>Expensio — Dashboard (Expenses, Trips, Approvals)</title>
+<style>
+:root{
+  --bg:#0f1115; --panel:#151922; --panel-2:#0d0f14;
+  --text:#e7e9ee; --muted:#a5adbd; --accent:#17c9b2;
+  --accent-2:#8a2be2; --danger:#ff3b81; --ok:#28d17c;
+  --warn:#ffb020; --line:#222838; --radius:14px;
+  --shadow:0 10px 30px rgba(0,0,0,.35);
+  --chart-max-height:140px;
+  --card-pad:16px;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0;font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,Helvetica,Arial;background:var(--bg);color:var(--text);-webkit-font-smoothing:antialiased}
+a{color:inherit}
+button{font:inherit;cursor:pointer;border:0}
+
+/* layout */
+.app{display:grid;grid-template-columns:260px 1fr;height:100vh;overflow:hidden}
+.sidebar{background:#0b0d12;border-right:1px solid var(--line);padding:22px;display:flex;flex-direction:column;gap:18px}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800}
+.brand .dot{width:12px;height:12px;border-radius:50%;background:var(--accent)}
+.user{display:flex;gap:12px;align-items:center}
+.avatar{width:44px;height:44px;border-radius:50%;background:linear-gradient(135deg,#ffcf33,#ff7a59 60%,#f94892);box-shadow:inset 0 0 0 3px #0b0d12}
+.menu{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+.menu a{display:flex;align-items:center;padding:10px 12px;border-radius:10px;color:var(--text);text-decoration:none;transition:background .15s}
+.menu a.active{background:rgba(23,201,178,.08);outline:1px solid rgba(23,201,178,.04)}
+.spacer{flex:1}
+.logo{opacity:.8;text-align:center;font-weight:700}
+
+/* content */
+.content{display:flex;flex-direction:column;overflow:auto}
+.topbar{display:flex;align-items:center;justify-content:space-between;padding:18px 22px;border-bottom:1px solid var(--line)}
+.page{padding:20px;display:none;overflow:auto}
+.page.active{display:block}
+
+/* cards */
+.grid{display:grid;gap:16px}
+.grid.cols-2{grid-template-columns:1fr 1fr}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);box-shadow:var(--shadow);overflow:hidden}
+.card .hd{display:flex;align-items:center;justify-content:space-between;padding:var(--card-pad);border-bottom:1px solid var(--line);font-weight:700}
+.card .bd{padding:var(--card-pad)}
+
+/* summary cards */
+.summary-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin-bottom:12px}
+.summary-card{background:var(--panel-2);padding:18px;border-radius:12px;text-align:center;box-shadow:var(--shadow)}
+.summary-card h4{margin:0 0 6px 0;color:var(--muted);font-weight:700}
+.summary-card p{margin:0;font-size:22px;font-weight:800}
+
+/* quick access */
+.qa{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.qa .btn{background:linear-gradient(180deg,var(--panel-2),#0b0d12);border:1px solid var(--line);padding:12px;border-radius:10px;text-align:center;font-weight:700}
+.qa .btn:hover{transform:translateY(-3px);transition:all .18s}
+
+/* bars */
+.bars{display:grid;grid-template-columns:repeat(8,1fr);gap:12px;height:var(--chart-max-height);align-items:end;padding:8px}
+.bar{border-radius:10px 10px 0 0;position:relative;transition:height .35s, background .35s;min-height:6px}
+.bar .n{position:absolute;top:-20px;left:50%;transform:translateX(-50%);font-size:12px;color:var(--muted)}
+
+/* lists/table */
+.list{display:grid;gap:8px}
+.row{display:grid;grid-template-columns:20px 1fr 120px 120px 100px;align-items:center;padding:10px 4px;border-bottom:1px dashed rgba(255,255,255,.03)}
+.row .dot{width:10px;height:10px;border-radius:50%;background:var(--accent)}
+.sub{color:var(--muted);font-size:12px}
+.value{font-weight:800}
+.table{width:100%;border-collapse:separate;border-spacing:0 10px}
+.table thead th{color:var(--muted);text-align:left;padding:0 12px 6px}
+.table td{padding:12px;vertical-align:middle}
+.status-badge{padding:6px 10px;border-radius:999px;font-size:13px;border:1px solid rgba(255,255,255,.04);display:inline-block}
+.status-badge.ok{background:rgba(40,209,124,.08);color:var(--ok);border-color:rgba(40,209,124,.1)}
+.status-badge.pending{background:rgba(255,176,32,.08);color:var(--warn);border-color:rgba(255,176,32,.12)}
+.status-badge.rejected{background:rgba(255,59,129,.06);color:var(--danger);border-color:rgba(255,59,129,.1)}
+.btn-small{padding:6px 10px;border-radius:8px;border:none;background:var(--accent-2);color:#fff}
+.btn-danger{background:var(--danger);color:#fff}
+.controls{display:flex;gap:8px;align-items:center}
+
+/* modal */
+.modal-bg{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(0,0,0,.6);z-index:999}
+.modal{width:460px;background:var(--panel);padding:18px;border-radius:14px;border:1px solid var(--line);box-shadow:var(--shadow);transform:scale(.95);opacity:0;transition:all .18s;position:relative}
+.modal.active{transform:scale(1);opacity:1}
+.modal h3{text-align:center;margin:4px 0 12px}
+.modal input,.modal select, .modal textarea{width:100%;padding:10px;border-radius:8px;border:none;background:#0f1318;color:var(--text);margin:8px 0;resize:vertical}
+.modal textarea{min-height:80px}
+.modal .actions{display:flex;gap:8px;margin-top:12px}
+.modal .actions button{flex:1;padding:10px;border-radius:10px;border:none;font-weight:700}
+.close-x{position:absolute;right:18px;top:14px;color:var(--muted);cursor:pointer;font-weight:700}
+
+/* small helpers */
+.flex{display:flex;gap:8px;align-items:center}
+.kv{color:var(--muted);font-size:13px}
+.empty{color:var(--muted);padding:12px;text-align:center}
+
+/* receipts list in settings */
+.receipt-list{display:grid;gap:8px}
+.receipt-item{display:flex;justify-content:space-between;align-items:center;background:rgba(255,255,255,.02);padding:10px;border-radius:8px;border:1px solid rgba(255,255,255,.02)}
+.receipt-item .note{color:var(--muted);font-size:13px}
+
+/* responsive */
+@media (max-width:900px){
+  .app{grid-template-columns:72px 1fr}
+  .summary-grid{grid-template-columns:1fr}
+  .qa{grid-template-columns:repeat(2,1fr)}
+  .grid.cols-2{grid-template-columns:1fr}
+  .modal{width:92%}
+}
+</style>
+</head>
+<body>
+
+<div class="app" id="appRoot">
+
+  <!-- left sidebar -->
+  <aside class="sidebar">
+    <div class="brand"><div class="dot" aria-hidden="true"></div><div style="margin-left:6px">EXPENSIO</div></div>
+    <div class="user">
+      <div class="avatar" aria-hidden="true"></div>
+      <div>
+        <div style="font-weight:700">Rahul Sharma</div>
+        <div class="kv">Finance Manager</div>
+      </div>
+    </div>
+
+    <nav class="menu" aria-label="Main nav">
+      <a href="#" class="active" data-target="home">Home</a>
+      <a href="#" data-target="expenses">Expenses</a>
+      <a href="#" data-target="trips">Trips</a>
+      <a href="#" data-target="approvals">Approvals</a>
+      <a href="#" data-target="settings">Settings</a>
+    </nav>
+
+    <div class="spacer"></div>
+    <div class="logo kv">EXPENS<b>IO</b></div>
+  </aside>
+
+  <!-- main content -->
+  <main class="content">
+    <header class="topbar">
+      <div style="display:flex;gap:12px;align-items:center">
+        <div style="font-weight:800;font-size:20px">Dashboard</div>
+        <div class="kv">/ Overview</div>
+      </div>
+      <div class="controls">
+        <div class="kv" id="currentUser">Rahul</div>
+        <button class="btn-small" id="btnLogout" title="Logout" style="background:#222;color:var(--text);">Logout</button>
+      </div>
+    </header>
+
+    <!-- HOME -->
+    <section id="home" class="page active">
+      <div class="summary-grid">
+        <div class="summary-card">
+          <h4>Total Expenses</h4>
+          <p id="sumTotalExpenses">₹0</p>
+        </div>
+        <div class="summary-card">
+          <h4>Pending Approvals</h4>
+          <p id="sumPendingApprovals">0</p>
+        </div>
+        <div class="summary-card">
+          <h4>Total Trips</h4>
+          <p id="sumTotalTrips">0</p>
+        </div>
+      </div>
+
+      <div class="card">
+        <div class="hd">Quick Access</div>
+        <div class="bd">
+          <div class="qa" role="toolbar">
+            <div class="btn" onclick="openModal('expAddModal')">+ New Expense</div>
+            <div class="btn" onclick="quickReport()">Quick Report</div>
+            <div class="btn" onclick="openModal('receiptModal')">Add Receipt</div>
+            <div class="btn" onclick="openModal('tripAddModal')">Create Trip</div>
+          </div>
+        </div>
+      </div>
+
+      <div class="grid cols-2" style="margin-top:12px">
+        <div class="card">
+          <div class="hd">Pending Tasks</div>
+          <div class="bd" id="pendingTasksBox"><div class="empty">No pending tasks</div></div>
+        </div>
+
+        <div class="card">
+          <div class="hd">Recent Expenses <span style="font-weight:400;color:var(--muted)"> (latest 5)</span></div>
+          <div class="bd" id="recentBox"><div class="empty">No expenses yet</div></div>
+        </div>
+      </div>
+
+      <div class="grid cols-2" style="margin-top:14px">
+        <div class="card">
+          <div class="hd">Day-to-Day Expenses</div>
+          <div class="bd">
+            <div class="bars" id="dayBars">
+              <div class="bar" data-l="Food"><div class="n">₹0</div></div>
+              <div class="bar" data-l="Travel"><div class="n">₹0</div></div>
+              <div class="bar" data-l="Services"><div class="n">₹0</div></div>
+              <div class="bar" data-l="Other"><div class="n">₹0</div></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <div class="hd">Monthly Expenses</div>
+          <div class="bd">
+            <div class="bars" id="monthBars">
+              <div class="bar" data-l="W1"><div class="n">₹0</div></div>
+              <div class="bar" data-l="W2"><div class="n">₹0</div></div>
+              <div class="bar" data-l="W3"><div class="n">₹0</div></div>
+              <div class="bar" data-l="W4"><div class="n">₹0</div></div>
+              <div class="bar" data-l="W5"><div class="n">₹0</div></div>
+              <div class="bar" data-l="W6"><div class="n">₹0</div></div>
+              <div class="bar" data-l="W7"><div class="n">₹0</div></div>
+              <div class="bar" data-l="W8"><div class="n">₹0</div></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- EXPENSES -->
+    <section id="expenses" class="page">
+      <div class="card">
+        <div class="hd">Expenses <div><button class="btn-small" onclick="openModal('expAddModal')">+ Add</button></div></div>
+        <div class="bd">
+          <table class="table" id="tblExpenses">
+            <thead>
+              <tr><th></th><th>Details</th><th>Merchant</th><th>Amount</th><th>Report</th><th>Status</th><th>Action</th></tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- TRIPS -->
+    <section id="trips" class="page">
+      <div class="card">
+        <div class="hd">Trips <div><button class="btn-small" onclick="openModal('tripAddModal')">+ Add Trip</button></div></div>
+        <div class="bd">
+          <table class="table" id="tblTrips">
+            <thead><tr><th>Title</th><th>Destination</th><th>Start</th><th>End</th><th>Amount</th><th>Status</th><th>Action</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <!-- APPROVALS -->
+    <section id="approvals" class="page">
+      <div class="card">
+        <div class="hd">Approvals <div><button class="btn-small" onclick="openModal('approvalAddModal')">+ Add Approval</button></div></div>
+        <div class="bd">
+          <table class="table" id="tblApprovals">
+            <thead><tr><th>Req ID</th><th>Description</th><th>Status</th><th>Action</th></tr></thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section id="settings" class="page">
+        <div class="card">
+          <div class="hd">Settings</div>
+          <div class="bd">
+            <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:12px">
+              <div class="kv">Receipts (saved)</div>
+              <div><button class="btn-small" onclick="openModal('receiptModal')">+ Add Receipt</button></div>
+            </div>
+            <div class="receipt-list" id="receiptList">
+              <div class="empty">No receipts added yet.</div>
+            </div>
+      
+            <!-- Logout Button -->
+            <div style="margin-top:20px;text-align:center">
+              <button class="btn-small" style="background:#ff3b81;color:#fff;width:200px;" onclick="logoutToSignup()">Logout</button>
+            </div>
+          </div>
+        </div>
+      </section>
+      
+
+  </main>
+</div>
+
+<!-- MODALS -->
+<!-- Expense Add -->
+<div class="modal-bg" id="expAddModal"><div class="modal" role="dialog" aria-modal="true">
+  <div class="close-x" onclick="closeModal('expAddModal')">✖</div>
+  <h3>Add Expense</h3>
+  <input id="exp_add_details" placeholder="Details (e.g., Food Lunch)">
+  <input id="exp_add_merchant" placeholder="Merchant">
+  <input id="exp_add_amount" type="number" placeholder="Amount (₹)">
+  <input id="exp_add_report" placeholder="Report / Tag">
+  <select id="exp_add_status"><option>Not Submitted</option><option>Submitted</option></select>
+  <div class="actions">
+    <button onclick="saveNewExpense()" style="background:var(--accent);color:#000">Save</button>
+    <button onclick="closeModal('expAddModal')" style="background:#222;color:var(--text)">Cancel</button>
+  </div>
+</div></div>
+
+<!-- Expense Edit -->
+<div class="modal-bg" id="expEditModal"><div class="modal" role="dialog" aria-modal="true">
+  <div class="close-x" onclick="closeModal('expEditModal')">✖</div>
+  <h3>Edit Expense</h3>
+  <input id="exp_edit_details" placeholder="Details">
+  <input id="exp_edit_merchant" placeholder="Merchant">
+  <input id="exp_edit_amount" type="number" placeholder="Amount (₹)">
+  <input id="exp_edit_report" placeholder="Report / Tag">
+  <select id="exp_edit_status"><option>Not Submitted</option><option>Submitted</option></select>
+  <div class="actions">
+    <button onclick="saveEditedExpense()" style="background:var(--accent);color:#000">Update</button>
+    <button onclick="closeModal('expEditModal')" style="background:#222;color:var(--text)">Cancel</button>
+  </div>
+</div></div>
+
+<!-- Trip Add -->
+<div class="modal-bg" id="tripAddModal"><div class="modal" role="dialog" aria-modal="true">
+  <div class="close-x" onclick="closeModal('tripAddModal')">✖</div>
+  <h3>Add Trip</h3>
+  <input id="trip_add_title" placeholder="Title (e.g., Client Visit)">
+  <input id="trip_add_dest" placeholder="Destination">
+  <input id="trip_add_start" type="date" placeholder="Start date">
+  <input id="trip_add_end" type="date" placeholder="End date">
+  <input id="trip_add_amount" type="number" placeholder="Amount (₹)">
+  <select id="trip_add_status"><option>Pending</option><option>Approved</option></select>
+  <div class="actions">
+    <button onclick="saveNewTrip()" style="background:var(--accent);color:#000">Save</button>
+    <button onclick="closeModal('tripAddModal')" style="background:#222;color:var(--text)">Cancel</button>
+  </div>
+</div></div>
+
+<!-- Trip Edit -->
+<div class="modal-bg" id="tripEditModal"><div class="modal" role="dialog" aria-modal="true">
+  <div class="close-x" onclick="closeModal('tripEditModal')">✖</div>
+  <h3>Edit Trip</h3>
+  <input id="trip_edit_title" placeholder="Title">
+  <input id="trip_edit_dest" placeholder="Destination">
+  <input id="trip_edit_start" type="date">
+  <input id="trip_edit_end" type="date">
+  <input id="trip_edit_amount" type="number" placeholder="Amount (₹)">
+  <select id="trip_edit_status"><option>Pending</option><option>Approved</option></select>
+  <div class="actions">
+    <button onclick="saveEditedTrip()" style="background:var(--accent);color:#000">Update</button>
+    <button onclick="closeModal('tripEditModal')" style="background:#222;color:var(--text)">Cancel</button>
+  </div>
+</div></div>
+
+<!-- Approval Add / Edit -->
+<div class="modal-bg" id="approvalAddModal"><div class="modal" role="dialog" aria-modal="true">
+  <div class="close-x" onclick="closeModal('approvalAddModal')">✖</div>
+  <h3 id="approvalModalTitle">Add Approval</h3>
+  <input id="app_add_id" placeholder="Request ID">
+  <textarea id="app_add_desc" placeholder="Description"></textarea>
+  <select id="app_add_status"><option>Pending</option><option>Approved</option><option>Rejected</option></select>
+  <div class="actions">
+    <button onclick="saveNewApproval()" style="background:var(--accent);color:#000" id="approvalSaveBtn">Save</button>
+    <button onclick="closeModal('approvalAddModal')" style="background:#222;color:var(--text)">Cancel</button>
+  </div>
+</div></div>
+
+<!-- Receipt Add -->
+<div class="modal-bg" id="receiptModal"><div class="modal" role="dialog" aria-modal="true">
+  <div class="close-x" onclick="closeModal('receiptModal')">✖</div>
+  <h3>Add Receipt</h3>
+  <input id="receipt_note" placeholder="Receipt note (short)">
+  <textarea id="receipt_long" placeholder="Additional notes (optional)"></textarea>
+  <div class="actions">
+    <button onclick="saveReceipt()" style="background:var(--accent);color:#000">Add Receipt</button>
+    <button onclick="closeModal('receiptModal')" style="background:#222;color:var(--text)">Close</button>
+  </div>
+</div></div>
+
+<script>
+/* ---------- in-memory data ---------- */
+let expenses = [];
+let trips = [];
+let approvals = [];
+let receipts = [];
+
+let editExpenseIndex = null;
+let editTripIndex = null;
+let editApprovalIndex = null;
+
+/* ---------- UI helpers ---------- */
+function openModal(id){
+  const bg = document.getElementById(id);
+  if(!bg) return;
+  bg.style.display = 'flex';
+  // small delay so transition works
+  setTimeout(()=> {
+    const modal = bg.querySelector('.modal');
+    if(modal) modal.classList.add('active');
+  }, 10);
+}
+function closeModal(id){
+  const bg = document.getElementById(id);
+  if(!bg) return;
+  const modal = bg.querySelector('.modal');
+  if(modal) modal.classList.remove('active');
+  setTimeout(()=> bg.style.display='none', 180);
+}
+
+/* ---------- navigation ---------- */
+document.querySelectorAll('.menu a').forEach(a=>{
+  a.addEventListener('click', e=>{
+    e.preventDefault();
+    document.querySelectorAll('.menu a').forEach(x=>x.classList.remove('active'));
+    a.classList.add('active');
+    const target = a.dataset.target;
+    if(target){
+      document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+      document.getElementById(target).classList.add('active');
+    }
+  });
+});
+
+/* ---------- Logout (simple demo behaviour) ---------- */
+document.getElementById('btnLogout').addEventListener('click', ()=>{
+  // clear data and show home
+  if(!confirm('Logout and clear session data?')) return;
+  expenses = []; trips = []; approvals = []; receipts = [];
+  renderAll();
+  // go to home
+  document.querySelectorAll('.menu a').forEach(x=>x.classList.remove('active'));
+  document.querySelector('.menu a[data-target="home"]').classList.add('active');
+  document.querySelectorAll('.page').forEach(p=>p.classList.remove('active'));
+  document.getElementById('home').classList.add('active');
+});
+
+/* ---------- Expenses CRUD ---------- */
+function saveNewExpense(){
+  const d = document.getElementById('exp_add_details').value.trim();
+  const m = document.getElementById('exp_add_merchant').value.trim();
+  const a = parseFloat(document.getElementById('exp_add_amount').value);
+  const r = document.getElementById('exp_add_report').value.trim();
+  const s = document.getElementById('exp_add_status').value;
+  if(!d || !m || !r || isNaN(a) || a <= 0){ alert('Please fill details, merchant, amount (>0), and report.'); return; }
+  expenses.push({details:d,merchant:m,amount:a,report:r,status:s,date:new Date()});
+  closeModal('expAddModal');
+  clearExpAdd();
+  renderAll();
+}
+function clearExpAdd(){
+  ['exp_add_details','exp_add_merchant','exp_add_amount','exp_add_report'].forEach(id=>{
+    const el = document.getElementById(id);
+    if(el) el.value = '';
+  });
+}
+function beginEditExpense(idx){
+  editExpenseIndex = idx;
+  const e = expenses[idx];
+  document.getElementById('exp_edit_details').value = e.details;
+  document.getElementById('exp_edit_merchant').value = e.merchant;
+  document.getElementById('exp_edit_amount').value = e.amount;
+  document.getElementById('exp_edit_report').value = e.report;
+  document.getElementById('exp_edit_status').value = e.status || 'Not Submitted';
+  openModal('expEditModal');
+}
+function saveEditedExpense(){
+  if(editExpenseIndex === null) return;
+  const idx = editExpenseIndex;
+  const d = document.getElementById('exp_edit_details').value.trim();
+  const m = document.getElementById('exp_edit_merchant').value.trim();
+  const a = parseFloat(document.getElementById('exp_edit_amount').value);
+  const r = document.getElementById('exp_edit_report').value.trim();
+  const s = document.getElementById('exp_edit_status').value;
+  if(!d || !m || !r || isNaN(a) || a <= 0){ alert('Please fill all fields correctly.'); return; }
+  expenses[idx] = {...expenses[idx], details:d, merchant:m, amount:a, report:r, status:s};
+  editExpenseIndex = null;
+  closeModal('expEditModal');
+  renderAll();
+}
+function delExpense(idx){
+  if(!confirm('Delete this expense?')) return;
+  expenses.splice(idx,1);
+  renderAll();
+}
+
+/* ---------- Trips CRUD ---------- */
+function saveNewTrip(){
+  const t = document.getElementById('trip_add_title').value.trim();
+  const dest = document.getElementById('trip_add_dest').value.trim();
+  const s = document.getElementById('trip_add_start').value;
+  const e = document.getElementById('trip_add_end').value;
+  const a = parseFloat(document.getElementById('trip_add_amount').value);
+  const st = document.getElementById('trip_add_status').value;
+  if(!t||!dest||!s||!e||isNaN(a)||a<=0){ alert('Please fill all fields and valid amount.'); return; }
+  trips.push({title:t,dest:dest,start:s,end:e,amount:a,status:st});
+  closeModal('tripAddModal');
+  ['trip_add_title','trip_add_dest','trip_add_start','trip_add_end','trip_add_amount'].forEach(id=>document.getElementById(id).value='');
+  renderAll();
+}
+function beginEditTrip(idx){
+  editTripIndex = idx;
+  const tr = trips[idx];
+  document.getElementById('trip_edit_title').value = tr.title;
+  document.getElementById('trip_edit_dest').value = tr.dest;
+  document.getElementById('trip_edit_start').value = tr.start;
+  document.getElementById('trip_edit_end').value = tr.end;
+  document.getElementById('trip_edit_amount').value = tr.amount;
+  document.getElementById('trip_edit_status').value = tr.status;
+  openModal('tripEditModal');
+}
+function saveEditedTrip(){
+  if(editTripIndex === null) return;
+  const idx = editTripIndex;
+  const t = document.getElementById('trip_edit_title').value.trim();
+  const dest = document.getElementById('trip_edit_dest').value.trim();
+  const s = document.getElementById('trip_edit_start').value;
+  const e = document.getElementById('trip_edit_end').value;
+  const a = parseFloat(document.getElementById('trip_edit_amount').value);
+  const st = document.getElementById('trip_edit_status').value;
+  if(!t||!dest||!s||!e||isNaN(a)||a<=0){ alert('Please fill all fields and valid amount.'); return; }
+  trips[idx] = {title:t,dest:dest,start:s,end:e,amount:a,status:st};
+  editTripIndex = null;
+  closeModal('tripEditModal');
+  renderAll();
+}
+function delTrip(idx){
+  if(!confirm('Delete this trip?')) return;
+  trips.splice(idx,1);
+  renderAll();
+}
+
+/* ---------- Approvals CRUD (improved edit/update) ---------- */
+function openApprovalAdd(){ 
+  editApprovalIndex = null;
+  document.getElementById('approvalModalTitle').textContent = 'Add Approval';
+  document.getElementById('app_add_id').value = '';
+  document.getElementById('app_add_desc').value = '';
+  document.getElementById('app_add_status').value = 'Pending';
+  document.getElementById('approvalSaveBtn').textContent = 'Save';
+  openModal('approvalAddModal');
+}
+function saveNewApproval(){
+  const id = document.getElementById('app_add_id').value.trim();
+  const desc = document.getElementById('app_add_desc').value.trim();
+  const st = document.getElementById('app_add_status').value;
+  if(!id || !desc){ alert('Please provide request ID and description.'); return; }
+
+  if(editApprovalIndex === null){
+    // create new
+    approvals.push({id,desc,status:st});
+  } else {
+    // update existing
+    approvals[editApprovalIndex] = {id,desc,status:st};
+    editApprovalIndex = null;
+  }
+  closeModal('approvalAddModal');
+  renderAll();
+}
+function beginEditApproval(idx){
+  editApprovalIndex = idx;
+  const a = approvals[idx];
+  document.getElementById('approvalModalTitle').textContent = 'Edit Approval';
+  document.getElementById('app_add_id').value = a.id;
+  document.getElementById('app_add_desc').value = a.desc;
+  document.getElementById('app_add_status').value = a.status;
+  document.getElementById('approvalSaveBtn').textContent = 'Update';
+  openModal('approvalAddModal');
+}
+function delApproval(idx){
+  if(!confirm('Delete this approval?')) return;
+  approvals.splice(idx,1);
+  renderAll();
+}
+function toggleApprovalStatus(idx){
+  const a = approvals[idx];
+  if(!a) return;
+  if(a.status === 'Pending') a.status = 'Approved';
+  else if(a.status === 'Approved') a.status = 'Rejected';
+  else a.status = 'Pending';
+  renderAll();
+}
+
+/* ---------- Receipts (saved from modal and shown in settings) ---------- */
+function saveReceipt(){
+  const note = document.getElementById('receipt_note').value.trim();
+  const long = document.getElementById('receipt_long').value.trim();
+  if(!note){ alert('Please add a short receipt note.'); return; }
+  receipts.push({note, long, date: new Date()});
+  closeModal('receiptModal');
+  document.getElementById('receipt_note').value = '';
+  document.getElementById('receipt_long').value = '';
+  renderReceipts();
+}
+
+/* ---------- rendering ---------- */
+function renderAll(){
+  renderExpensesTable();
+  renderRecent();
+  renderSummary();
+  renderPendingTasks();
+  renderTripsTable();
+  renderApprovalsTable();
+  renderReceipts();
+  updateCharts();
+}
+
+/* expenses table */
+function renderExpensesTable(){
+  const tbody = document.querySelector('#tblExpenses tbody');
+  tbody.innerHTML = '';
+  if(expenses.length === 0){
+    const tr = document.createElement('tr');
+    tr.innerHTML = '<td colspan="7" class="empty">No expenses found</td>';
+    tbody.appendChild(tr);
+    return;
+  }
+  expenses.forEach((e,i)=>{
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td><input type="checkbox" /></td>
+      <td>${escapeHtml(e.details)}<div class="sub">${e.date ? new Date(e.date).toLocaleDateString() : ''}</div></td>
+      <td>${escapeHtml(e.merchant)}</td>
+      <td>₹${Number(e.amount).toFixed(2)}</td>
+      <td>${escapeHtml(e.report)}</td>
+      <td><span class="status-badge ${e.status==='Submitted'?'ok':'pending'}">${escapeHtml(e.status)}</span></td>
+      <td class="flex">
+        <button class="btn-small" onclick="beginEditExpense(${i})">Edit</button>
+        <button class="btn-small btn-danger" onclick="delExpense(${i})">Delete</button>
+      </td>`;
+    tbody.appendChild(tr);
+  });
+}
+
+/* recent */
+function renderRecent(){
+  const box = document.getElementById('recentBox');
+  box.innerHTML = '';
+  if(expenses.length === 0){ box.innerHTML = '<div class="empty">No expenses yet</div>'; return; }
+  expenses.slice(-5).reverse().forEach(e=>{
+    const row = document.createElement('div'); row.className='row';
+    row.innerHTML = `<div class="dot"></div>
+      <div><div><strong>${escapeHtml(e.details)}</strong></div><div class="sub">${escapeHtml(e.merchant)} • ${escapeHtml(e.report)}</div></div>
+      <div class="value">₹${Number(e.amount).toFixed(2)}</div>
+      <div style="grid-column:5 / 6"></div>`;
+    box.appendChild(row);
+  });
+}
+
+/* summary */
+function renderSummary(){
+  const total = expenses.reduce((s,x)=>s + Number(x.amount||0), 0);
+  document.getElementById('sumTotalExpenses').innerText = '₹' + total.toFixed(2);
+  document.getElementById('sumTotalTrips').innerText = trips.length;
+  const pendingCount = approvals.filter(a=>a.status==='Pending').length;
+  document.getElementById('sumPendingApprovals').innerText = pendingCount;
+}
+
+/* pending tasks */
+function renderPendingTasks(){
+  const box = document.getElementById('pendingTasksBox');
+  box.innerHTML = '';
+  const tasks = [
+    ...expenses.filter(e => e.status !== 'Submitted').map(e => ({type:'Expense', text:`${e.details}` })),
+    ...trips.filter(t => t.status === 'Pending').map(t => ({type:'Trip', text:`${t.title}` })),
+    ...approvals.filter(a => a.status === 'Pending').map(a => ({type:'Approval', text:`${a.id}` }))
+  ];
+  if(tasks.length === 0){ box.innerHTML = '<div class="empty">No pending tasks</div>'; return; }
+  tasks.slice(0,6).forEach(t=>{
+    const div = document.createElement('div'); div.className = 'row';
+    div.innerHTML = `<div class="dot"></div><div><strong>${escapeHtml(t.type)}</strong> — <span class="sub">${escapeHtml(t.text)}</span></div>`;
+    box.appendChild(div);
+  });
+}
+
+/* trips table */
+function renderTripsTable(){
+  const tbody = document.querySelector('#tblTrips tbody');
+  tbody.innerHTML = '';
+  if(trips.length === 0){
+    const tr = document.createElement('tr');
+    tr.innerHTML = '<td colspan="7" class="empty">No trips found</td>';
+    tbody.appendChild(tr);
+    return;
+  }
+  trips.forEach((t,i)=>{
+    const tr = document.createElement('tr');
+    tr.innerHTML = `
+      <td>${escapeHtml(t.title)}</td>
+      <td>${escapeHtml(t.dest)}</td>
+      <td>${escapeHtml(t.start)}</td>
+      <td>${escapeHtml(t.end)}</td>
+      <td>₹${Number(t.amount).toFixed(2)}</td>
+      <td><span class="status-badge ${t.status==='Approved'?'ok':'pending'}">${escapeHtml(t.status)}</span></td>
+      <td class="flex">
+        <button class="btn-small" onclick="beginEditTrip(${i})">Edit</button>
+        <button class="btn-small btn-danger" onclick="delTrip(${i})">Delete</button>
+      </td>`;
+    tbody.appendChild(tr);
+  });
+}
+
+/* approvals table */
+function renderApprovalsTable(){
+  const tbody = document.querySelector('#tblApprovals tbody');
+  tbody.innerHTML = '';
+  if(approvals.length === 0){
+    const tr = document.createElement('tr');
+    tr.innerHTML = '<td colspan="4" class="empty">No approvals</td>';
+    tbody.appendChild(tr);
+    return;
+  }
+  approvals.forEach((a,i)=>{
+    const tr = document.createElement('tr');
+    const statusClass = a.status === 'Approved' ? 'ok' : a.status === 'Pending' ? 'pending' : 'rejected';
+    tr.innerHTML = `
+      <td>${escapeHtml(a.id)}</td>
+      <td>${escapeHtml(a.desc)}</td>
+      <td><span class="status-badge ${statusClass}">${escapeHtml(a.status)}</span></td>
+      <td class="flex">
+        <button class="btn-small" onclick="toggleApprovalStatus(${i})">Toggle</button>
+        <button class="btn-small" onclick="beginEditApproval(${i})">Edit</button>
+        <button class="btn-small btn-danger" onclick="delApproval(${i})">Delete</button>
+      </td>`;
+    tbody.appendChild(tr);
+  });
+}
+
+/* receipts rendering */
+function renderReceipts(){
+  const wrap = document.getElementById('receiptList');
+  wrap.innerHTML = '';
+  if(receipts.length === 0){
+    wrap.innerHTML = '<div class="empty">No receipts added yet.</div>';
+    return;
+  }
+  receipts.slice().reverse().forEach((r, idx)=>{
+    const div = document.createElement('div');
+    div.className = 'receipt-item';
+    div.innerHTML = `<div>
+        <div><strong>${escapeHtml(r.note)}</strong> <span class="sub">• ${new Date(r.date).toLocaleString()}</span></div>
+        <div class="note">${escapeHtml(r.long)}</div>
+      </div>
+      <div class="flex">
+        <button class="btn-small" onclick="viewReceipt(${receipts.length - 1 - idx})">View</button>
+        <button class="btn-small btn-danger" onclick="deleteReceipt(${receipts.length - 1 - idx})">Delete</button>
+      </div>`;
+    wrap.appendChild(div);
+  });
+}
+function viewReceipt(i){
+  const r = receipts[i];
+  if(!r) return;
+  alert(`Receipt: ${r.note}\n\nNotes: ${r.long}\n\nAdded: ${new Date(r.date).toLocaleString()}`);
+}
+function deleteReceipt(i){
+  if(!confirm('Delete this receipt?')) return;
+  receipts.splice(i,1);
+  renderReceipts();
+}
+
+/* charts update (day + month) */
+function updateCharts(){
+  // day categories
+  const cats = ['Food','Travel','Services','Other'];
+  const totals = {Food:0,Travel:0,Services:0,Other:0};
+  expenses.forEach(e=>{
+    const rep = (e.report||'').toString().toLowerCase();
+    if(rep.includes('food') || rep.includes('meal') || rep.includes('lunch') || rep.includes('dinner')) totals.Food += Number(e.amount||0);
+    else if(rep.includes('travel') || rep.includes('taxi') || rep.includes('uber') || rep.includes('flight')) totals.Travel += Number(e.amount||0);
+    else if(rep.includes('service') || rep.includes('subscription') || rep.includes('maintenance')) totals.Services += Number(e.amount||0);
+    else totals.Other += Number(e.amount||0);
+  });
+  const maxVal = Math.max(...Object.values(totals), 1);
+  document.querySelectorAll('#dayBars .bar').forEach(b=>{
+    const lbl = b.dataset.l;
+    const amt = totals[lbl] || 0;
+    const h = (amt / maxVal) * parseInt(getComputedStyle(document.documentElement).getPropertyValue('--chart-max-height'));
+    b.style.height = (Math.max(6, h)) + 'px';
+    b.querySelector('.n').innerText = '₹' + Math.round(amt);
+    // color tweak
+    b.style.background = `linear-gradient(180deg, rgba(23,201,178,0.95), rgba(8,10,12,1))`;
+  });
+
+  // month (8 buckets) - simple distribution by date-of-month
+  const weekTotals = new Array(8).fill(0);
+  expenses.forEach(e=>{
+    const d = e.date ? new Date(e.date) : new Date();
+    const day = d.getDate();
+    const idx = Math.min(7, Math.floor(((day-1)/31) * 8));
+    weekTotals[idx] += Number(e.amount||0);
+  });
+  const maxW = Math.max(...weekTotals, 1);
+  document.querySelectorAll('#monthBars .bar').forEach((b,i)=>{
+    const amt = weekTotals[i] || 0;
+    const h = (amt / maxW) * parseInt(getComputedStyle(document.documentElement).getPropertyValue('--chart-max-height'));
+    b.style.height = (Math.max(6,h)) + 'px';
+    b.querySelector('.n').innerText = '₹' + Math.round(amt);
+    b.style.background = `linear-gradient(180deg, rgba(138,43,226,0.95), rgba(8,10,12,1))`;
+  });
+}
+
+/* ---------- Quick report ---------- */
+function quickReport(){
+  const total = expenses.reduce((s,e)=>s + Number(e.amount||0), 0);
+  const avg = expenses.length ? (total/expenses.length).toFixed(2) : '0.00';
+  alert(`Total Expenses: ₹${total.toFixed(2)}\nAverage per expense: ₹${avg}\nTrips: ${trips.length}\nApprovals Pending: ${approvals.filter(a=>a.status==='Pending').length}`);
+}
+
+/* ---------- util ---------- */
+function escapeHtml(str){
+  if(str === null || str === undefined) return '';
+  return String(str).replace(/[&<>"']/g, function(m){
+    return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#039;'}[m];
+  });
+}
+
+/* initial demo data (kept minimal) */
+(function seedDemo(){
+  // optional tiny seed to show layout
+  expenses = [
+    {details:'Food Lunch', merchant:'Cafe Good', amount:450, report:'Meals', status:'Not Submitted', date:new Date()},
+    {details:'Office Supplies', merchant:'Stationery Co', amount:1200, report:'Office', status:'Submitted', date:new Date()},
+    {details:'Taxi to Office', merchant:'CityCabs', amount:300, report:'Travel', status:'Not Submitted', date:new Date()}
+  ];
+  trips = [
+    {title:'Client Meet', dest:'Mumbai', start:'2025-10-10', end:'2025-10-12', amount:15000, status:'Pending'}
+  ];
+  approvals = [
+    {id:'REQ-1001', desc:'Approve team event', status:'Pending'},
+    {id:'REQ-1002', desc:'Approve software purchase', status:'Approved'}
+  ];
+  receipts = [
+    {note:'Lunch receipt', long:'Team lunch at Cafe Good', date: new Date()}
+  ];
+  renderAll();
+})();
+function logoutToSignup(){
+    if(!confirm('Are you sure you want to logout?')) return;
+  
+    // clear all session data
+    expenses = []; trips = []; approvals = []; receipts = [];
+    renderAll();
+  
+    // redirect to signup page
+    window.location.href = 'signup.html';
+  }
+  
+</script>
+</body>
+</html>
